@@ -29,21 +29,29 @@ constexpr size_t SampleCapacity = 16384;
 constexpr size_t MaxStateBytes = 256u * 1024 * 1024;
 constexpr unsigned ClassicController = RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 3);
 constexpr unsigned SidewaysWiiRemote = RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 1);
+constexpr unsigned WiiRemoteWithNunchuk = RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 2);
 
-bool usesSidewaysWiiRemote(const std::string& content) {
+unsigned controllerForDisc(const std::string& content) {
     std::array<char, 0x74> header{};
     std::ifstream disc(content, std::ios::binary);
-    if (!disc.read(header.data(), header.size())) return false;
+    if (!disc.read(header.data(), header.size())) return ClassicController;
 
     const std::string_view bytes(header.data(), header.size());
     const bool rvz = bytes.substr(0, 4) == "RVZ\x01";
     const auto offset = rvz ? 0x58 : 0;
-    if (bytes.substr(offset + 0x18, 4) != "\x5d\x1c\x9e\xa3") return false;
+    if (bytes.substr(offset + 0x18, 4) != "\x5d\x1c\x9e\xa3") return ClassicController;
 
-    // Use the disc ID because staged imports may be renamed. These are the
-    // European, North American and Japanese releases of the same game.
+    // Use the disc ID because staged imports may be renamed.
     const auto id = bytes.substr(offset, 6);
-    return id == "SF8P01" || id == "SF8E01" || id == "SF8J01";
+    if (id == "SF8P01" || id == "SF8E01" || id == "SF8J01") return SidewaysWiiRemote;
+    if (id == "RMGP01") return WiiRemoteWithNunchuk;
+    return ClassicController;
+}
+
+const char* controllerOption(unsigned controller) {
+    if (controller == WiiRemoteWithNunchuk) return "nunchuk";
+    if (controller == SidewaysWiiRemote) return "sideways";
+    return "classic";
 }
 
 #define DOLPHIN_SYMBOLS(F) \
@@ -79,7 +87,7 @@ struct Session {
     unsigned glMinor = 0, width = 0, height = 0, frames = 0;
     bool inputReported = false;
     bool audioReported = false;
-    bool sidewaysRemote = false;
+    unsigned controller = ClassicController;
     bool refreshTiming = false;
     bool fill = false;
     float zoom = 1.0f;
@@ -210,7 +218,8 @@ struct Session {
             var.value = nullptr;
             if (key == "dolphin_renderer") var.value = "Hardware";
             if (key == "dolphin_efb_scale") var.value = "1";
-            if (key == "dolphin_wiimote_default_device") var.value = s.sidewaysRemote ? "sideways" : "classic";
+            if (key == "dolphin_wiimote_default_device") var.value = controllerOption(s.controller);
+            if (key == "dolphin_ir_mode" && s.controller == WiiRemoteWithNunchuk) var.value = "0";
             if (key == "dolphin_main_cpu_thread") var.value = "disabled";
             if (key == "dolphin_main_load_game_into_memory") var.value = "disabled";
             return var.value != nullptr;
@@ -275,9 +284,9 @@ struct Session {
         if (!s || port != 0) return 0;
         if (device == RETRO_DEVICE_JOYPAD) {
             unsigned buttons = s->buttons.load();
-            // The sideways Wii Remote maps R2 to Shake. Also accept the onscreen X.
+            // The Wii Remote maps R2 to Shake. Also accept the onscreen X.
             constexpr unsigned x = 1u << RETRO_DEVICE_ID_JOYPAD_X;
-            if (s->sidewaysRemote && (buttons & x))
+            if (s->controller != ClassicController && (buttons & x))
                 buttons = (buttons & ~x) | (1u << RETRO_DEVICE_ID_JOYPAD_R2);
             if (id == RETRO_DEVICE_ID_JOYPAD_MASK) return static_cast<int16_t>(buttons);
             return id < 16 ? (buttons >> id) & 1u : 0;
@@ -288,7 +297,7 @@ struct Session {
 
     void boot(const std::string& path) {
         check(owner.owns_lock(), "Another Wii session is closing");
-        sidewaysRemote = usesSidewaysWiiRemote(content);
+        controller = controllerForDisc(content);
         published = true;
         active.store(this);
         createGraphics();
@@ -318,12 +327,12 @@ struct Session {
         check(hardware.context_reset != nullptr, "Dolphin did not request a supported graphics context");
         hardware.context_reset();
         ready = true;
-        retro_set_controller_port_device_(0, sidewaysRemote ? SidewaysWiiRemote : ClassicController);
+        retro_set_controller_port_device_(0, controller);
         for (unsigned port = 1; port < 4; ++port) retro_set_controller_port_device_(port, RETRO_DEVICE_NONE);
         retro_get_system_av_info_(&av);
         __android_log_print(ANDROID_LOG_INFO, Tag, "Wii ready, GLES 3.%u, %.2f Hz, %.0f Hz audio", glMinor,
                 av.timing.fps, av.timing.sample_rate);
-        __android_log_print(ANDROID_LOG_INFO, Tag, "Wii controller: %s", sidewaysRemote ? "Sideways" : "Classic");
+        __android_log_print(ANDROID_LOG_INFO, Tag, "Wii controller: %s", controllerOption(controller));
     }
 
     bool attach(ANativeWindow* next) {
