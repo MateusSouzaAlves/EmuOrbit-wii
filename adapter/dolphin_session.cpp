@@ -80,6 +80,7 @@ struct Session {
     bool inputReported = false;
     bool audioReported = false;
     bool sidewaysRemote = false;
+    bool refreshTiming = false;
     bool fill = false;
     float zoom = 1.0f;
     std::atomic<unsigned> buttons{0};
@@ -231,6 +232,9 @@ struct Session {
             return true;
         case RETRO_ENVIRONMENT_SET_GEOMETRY:
             s.av.geometry = *static_cast<retro_game_geometry*>(data);
+            // Dolphin can report its settled refresh rate through a geometry-only
+            // notification. Query timing after retro_run, outside the callback.
+            s.refreshTiming = true;
             return true;
         case RETRO_ENVIRONMENT_SHUTDOWN:
             s.stopped.store(true);
@@ -416,6 +420,12 @@ extern "C" JNIEXPORT jint JNICALL JNI_METHOD(frame)(JNIEnv* env, jclass, jlong p
     s.axes[3].store(ry);
     unsigned previousFrames = s.frames;
     s.retro_run_();
+    if (s.refreshTiming) {
+        retro_system_av_info updated{};
+        s.retro_get_system_av_info_(&updated);
+        s.av.timing.fps = updated.timing.fps;
+        s.refreshTiming = false;
+    }
     if (s.stopped.load() || (previousFrames != s.frames && !s.present())) return -1;
     if (previousFrames != s.frames && (s.frames == 1 || s.frames == 120 || s.frames == 600)) {
         __android_log_print(ANDROID_LOG_INFO, Tag, "Presented %u Wii frames (%ux%u)", s.frames, s.width, s.height);
