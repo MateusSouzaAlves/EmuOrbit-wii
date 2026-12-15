@@ -27,6 +27,7 @@ constexpr char Tag[] = "EmuOrbitDolphin";
 constexpr int TextureSize = 1024;
 constexpr size_t SampleCapacity = 16384;
 constexpr size_t MaxStateBytes = 256u * 1024 * 1024;
+constexpr unsigned UprightWiiRemote = RETRO_DEVICE_JOYPAD;
 constexpr unsigned ClassicController = RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 3);
 constexpr unsigned SidewaysWiiRemote = RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 1);
 constexpr unsigned WiiRemoteWithNunchuk = RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOYPAD, 2);
@@ -34,6 +35,7 @@ constexpr unsigned WiiRemoteWithNunchuk = RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_JOY
 struct DiscProfile {
     unsigned controller = ClassicController;
     bool parallel = false;
+    const char* cpuClockRate = nullptr;
 };
 
 DiscProfile profileForDisc(const std::string& content) {
@@ -49,6 +51,8 @@ DiscProfile profileForDisc(const std::string& content) {
     // Use the disc ID because staged imports may be renamed.
     const auto id = bytes.substr(offset, 6);
     if (id == "SF8P01" || id == "SF8E01" || id == "SF8J01") return {SidewaysWiiRemote, false};
+    // Battle Revolution (Europe): reduce CPU work during battle to keep the audio fed.
+    if (id == "RPBP01") return {UprightWiiRemote, false, "0.80"};
     if (id == "RMGP01") return {WiiRemoteWithNunchuk, false};
     // Galaxy 2 (Europe): the validated profile uses parallel CPU/GPU and the Wii pointer.
     if (id == "SB4P01") return {WiiRemoteWithNunchuk, true};
@@ -58,6 +62,7 @@ DiscProfile profileForDisc(const std::string& content) {
 const char* controllerOption(unsigned controller) {
     if (controller == WiiRemoteWithNunchuk) return "nunchuk";
     if (controller == SidewaysWiiRemote) return "sideways";
+    if (controller == UprightWiiRemote) return "upright";
     return "classic";
 }
 
@@ -226,9 +231,11 @@ struct Session {
             if (key == "dolphin_renderer") var.value = "Hardware";
             if (key == "dolphin_efb_scale") var.value = "1";
             if (key == "dolphin_wiimote_default_device") var.value = controllerOption(s.profile.controller);
-            if (key == "dolphin_ir_mode" && s.profile.controller == WiiRemoteWithNunchuk) var.value = "0";
+            if (key == "dolphin_ir_mode" && (s.profile.controller == WiiRemoteWithNunchuk ||
+                s.profile.controller == UprightWiiRemote)) var.value = "0";
             if (key == "dolphin_main_cpu_thread") var.value = s.profile.parallel ? "enabled" : "disabled";
             if (key == "dolphin_sync_gpu" && s.profile.parallel) var.value = "disabled";
+            if (key == "dolphin_cpu_clock_rate") var.value = s.profile.cpuClockRate;
             if (key == "dolphin_main_load_game_into_memory") var.value = "disabled";
             return var.value != nullptr;
         }
