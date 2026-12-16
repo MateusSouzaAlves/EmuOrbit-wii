@@ -53,7 +53,7 @@ DiscProfile profileForDisc(const std::string& content) {
     if (id == "SF8P01" || id == "SF8E01" || id == "SF8J01") return {SidewaysWiiRemote, false};
     // Battle Revolution (Europe): reduce CPU work during battle to keep the audio fed.
     if (id == "RPBP01") return {UprightWiiRemote, false, "0.80"};
-    if (id == "RMGP01") return {WiiRemoteWithNunchuk, false};
+    if (id == "RMGP01" || id == "SEMP4Q") return {WiiRemoteWithNunchuk, false};
     // Galaxy 2 (Europe): the validated profile uses parallel CPU/GPU and the Wii pointer.
     if (id == "SB4P01") return {WiiRemoteWithNunchuk, true};
     return {};
