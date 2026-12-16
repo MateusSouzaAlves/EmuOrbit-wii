@@ -40,6 +40,24 @@ identificam o binário original. A compilação de fonte acima não é apresenta
 como reprodução byte a byte desse binário.
 [Configuração do core no Buildbot](https://github.com/libretro/dolphin/blob/66244e60306b33616efd2026ed7f4a8ca9704d46/.gitlab-ci.yml)
 
+## Core com perfil do Homem-Aranha
+
+Para compilar a variante com Web-Zip, aplique
+[`patches/spider-man-web-zip.patch`](patches/spider-man-web-zip.patch) ao
+submódulo fixado e execute a mesma receita ARM64.
+
+```powershell
+git -C dolphin apply --check ../patches/spider-man-web-zip.patch
+git -C dolphin apply ../patches/spider-man-web-zip.patch
+./scripts/build-dolphin-android.ps1 -Ndk /caminho/para/ndk/29.0.14206865
+```
+
+Use o adaptador deste commit, compilado pela receita de empacotamento abaixo,
+e substitua o ELF do Buildbot pelo gerado a partir da fonte com o patch.
+O perfil é selecionado pelo ID de disco europeu `R3SP52`. Segure **X** e
+pressione **ZR** para o Web-Zip. A calibração do gesto foi orientada pelo
+[perfil demonstrado no Dolphin](https://www.youtube.com/watch?v=8uq0Slv9mjI).
+
 ## Montar os arquivos usados pelo piloto
 
 A receita de empacotamento do piloto roda no Windows com PowerShell 7, Python 3.9

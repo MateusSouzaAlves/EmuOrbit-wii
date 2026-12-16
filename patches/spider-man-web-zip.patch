@@ -1,0 +1,74 @@
+diff --git a/Source/Core/DolphinLibretro/Input.cpp b/Source/Core/DolphinLibretro/Input.cpp
+index 4ced7bf..730340e 100644
+--- a/Source/Core/DolphinLibretro/Input.cpp
++++ b/Source/Core/DolphinLibretro/Input.cpp
+@@ -953,6 +953,48 @@ static std::string GetQualifiedNameSensor(unsigned port)
+   ).ToString();
+ }
+ 
++static void ApplySpiderManMotionProfile(WiimoteEmu::Wiimote* wm, unsigned port, unsigned device)
++{
++  if (port != 0 || device != RETRO_DEVICE_WIIMOTE_NC)
++    return;
++
++  retro_variable profile{"emuorbit_spider_man_motion", nullptr};
++  if (!Libretro::environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &profile) || !profile.value ||
++      std::string_view(profile.value) != "enabled")
++    return;
++
++  auto* swing = wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::Swing);
++  auto* tilt = wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::Tilt);
++  auto* shake = wm->GetWiimoteGroup(WiimoteEmu::WiimoteGroup::Shake);
++  const std::string analog = GetQualifiedName(port, RETRO_DEVICE_ANALOG);
++  const std::string flick = "(R2 | `" + analog + ":Y1-`)";
++  const std::string left = "`" + analog + ":X1-`";
++  const std::string right = "`" + analog + ":X1+`";
++  const std::string forward = flick + " ^ " + left + " ^ " + right;
++
++  // Web-Zip needs a downward flick while the Nunchuk's C is held.
++  swing->SetControlExpression(0, "");
++  swing->SetControlExpression(1, flick);
++  swing->SetControlExpression(2, left);
++  swing->SetControlExpression(3, right);
++  swing->SetControlExpression(4, forward);
++  tilt->SetControlExpression(0, forward);
++  shake->SetControlExpression(0, left + " ^ " + right);
++  shake->SetControlExpression(1, flick);
++  shake->SetControlExpression(2, "L2");
++
++  Common::IniFile::Section motion;
++  motion.Set("Swing/Distance", 2.0);
++  motion.Set("Swing/Speed", 15.0);
++  motion.Set("Swing/Return Speed", 15.0);
++  motion.Set("Swing/Angle", 90.0);
++  motion.Set("Tilt/Angle", 90.0);
++  for (auto& setting : swing->numeric_settings)
++    setting->LoadFromIni(motion, "Swing/");
++  for (auto& setting : tilt->numeric_settings)
++    setting->LoadFromIni(motion, "Tilt/");
++}
++
+ // can be called from retro_run, do not reset all settings because one thing changed
+ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned device)
+ {
+@@ -1175,6 +1217,7 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned
+ 
+   if (f.any())
+   {
++    ApplySpiderManMotionProfile(wm, port, device);
+     wm->UpdateReferences(g_controller_interface);
+ 
+     bool saveOrLoad = Libretro::Options::GetCached<bool>(Libretro::Options::retroarch_core::SAVE_LOAD_SETTINGS);
+@@ -1875,11 +1918,10 @@ void retro_set_controller_port_device_wii(unsigned port, unsigned device)
+     f.upright = true;
+     // Raised at setup so the option applies on a cold boot.
+     f.irPassthrough = true;
+-    Libretro::Input::UpdateWiimoteMappings(f, port, device);
+-
+     wmShake->SetControlExpression(0, bindMouse("R2", devMouse + ":Middle"));  // Wiimote shake X
+     wmShake->SetControlExpression(1, bindMouse("R2", devMouse + ":Middle"));  // Wiimote shake Y
+     wmShake->SetControlExpression(2, bindMouse("R2", devMouse + ":Middle"));  // Wiimote shake Z
++    Libretro::Input::UpdateWiimoteMappings(f, port, device);
+   }
+ 
+   ControllerEmu::ControlGroup* wmOptions = wm->GetWiimoteGroup(WiimoteGroup::Options);

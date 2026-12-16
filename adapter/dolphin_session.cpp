@@ -36,6 +36,7 @@ struct DiscProfile {
     unsigned controller = ClassicController;
     bool parallel = false;
     const char* cpuClockRate = nullptr;
+    bool spiderMan = false;
 };
 
 DiscProfile profileForDisc(const std::string& content) {
@@ -54,6 +55,7 @@ DiscProfile profileForDisc(const std::string& content) {
     // Battle Revolution (Europe): reduce CPU work during battle to keep the audio fed.
     if (id == "RPBP01") return {UprightWiiRemote, false, "0.80"};
     if (id == "RMGP01" || id == "SEMP4Q") return {WiiRemoteWithNunchuk, false};
+    if (id == "R3SP52") return {WiiRemoteWithNunchuk, false, nullptr, true};
     // Galaxy 2 (Europe): the validated profile uses parallel CPU/GPU and the Wii pointer.
     if (id == "SB4P01") return {WiiRemoteWithNunchuk, true};
     return {};
@@ -233,6 +235,7 @@ struct Session {
             if (key == "dolphin_wiimote_default_device") var.value = controllerOption(s.profile.controller);
             if (key == "dolphin_ir_mode" && (s.profile.controller == WiiRemoteWithNunchuk ||
                 s.profile.controller == UprightWiiRemote)) var.value = "0";
+            if (key == "emuorbit_spider_man_motion" && s.profile.spiderMan) var.value = "enabled";
             if (key == "dolphin_main_cpu_thread") var.value = s.profile.parallel ? "enabled" : "disabled";
             if (key == "dolphin_sync_gpu" && s.profile.parallel) var.value = "disabled";
             if (key == "dolphin_cpu_clock_rate") var.value = s.profile.cpuClockRate;
@@ -301,7 +304,7 @@ struct Session {
             unsigned buttons = s->buttons.load();
             // The Wii Remote maps R2 to Shake. Also accept the onscreen X.
             constexpr unsigned x = 1u << RETRO_DEVICE_ID_JOYPAD_X;
-            if (s->profile.controller != ClassicController && (buttons & x))
+            if (s->profile.controller != ClassicController && !s->profile.spiderMan && (buttons & x))
                 buttons = (buttons & ~x) | (1u << RETRO_DEVICE_ID_JOYPAD_R2);
             if (id == RETRO_DEVICE_ID_JOYPAD_MASK) return static_cast<int16_t>(buttons);
             return id < 16 ? (buttons >> id) & 1u : 0;
