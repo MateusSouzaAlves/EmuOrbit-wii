@@ -75,3 +75,22 @@ O argumento `-AndroidSdk` aceita um SDK em outro caminho. O arquivo
 [WiiNative.java](adapter/WiiNative.java) documenta as declarações JNI usadas pelo
 adaptador. Este repositório contém a fonte do componente Wii, suas dependências
 e os scripts de compilação e empacotamento.
+
+## Adaptador da versão 0.3.75 (82)
+
+Para esta versão mantenha o checkout desta revisão, sem voltar à tag do piloto.
+O Dolphin continua na mesma revisão. O adaptador ativa CPU e GPU em paralelo
+para RMGP01 e SB4P01 em velocidade normal, preservando o perfil de cada disco.
+A apresentação em paisagem limita a altura da superfície de saída a 720 pixels.
+As mensagens informativas do Dolphin ficam desativadas.
+
+Após a compilação descrita acima, rode o strip do NDK 29.0.14206865 no adaptador
+ARM64 para obter o binário de distribuição.
+
+~~~powershell
+& "$ndk/llvm-strip.exe" --strip-unneeded ./build/pilot-package/jni/arm64-v8a/libemuorbit_wii_session.so
+~~~
+
+Aqui, $ndk indica o diretório toolchains/llvm/prebuilt/windows-x86_64/bin do NDK.
+SHA-256 esperado do adaptador após esse passo
+`71fafa774763a768934cb24c8b15085852ec31a5c2de135b27c3f677a117ca43`.

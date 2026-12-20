@@ -54,10 +54,10 @@ DiscProfile profileForDisc(const std::string& content) {
     if (id == "SF8P01" || id == "SF8E01" || id == "SF8J01") return {SidewaysWiiRemote, false};
     // Battle Revolution (Europe): reduce CPU work during battle to keep the audio fed.
     if (id == "RPBP01") return {UprightWiiRemote, false, "0.80"};
-    if (id == "RMGP01" || id == "SEMP4Q") return {WiiRemoteWithNunchuk, false};
+    if (id == "SEMP4Q") return {WiiRemoteWithNunchuk, false};
     if (id == "R3SP52") return {WiiRemoteWithNunchuk, false, nullptr, true};
-    // Galaxy 2 (Europe): the validated profile uses parallel CPU/GPU and the Wii pointer.
-    if (id == "SB4P01") return {WiiRemoteWithNunchuk, true};
+    // Galaxy 1 and 2 (Europe): parallel CPU/GPU with the Wii pointer at stock guest speed.
+    if (id == "RMGP01" || id == "SB4P01") return {WiiRemoteWithNunchuk, true};
     return {};
 }
 
@@ -230,6 +230,7 @@ struct Session {
             auto& var = *static_cast<retro_variable*>(data);
             std::string_view key = var.key ? var.key : "";
             var.value = nullptr;
+            if (key == "dolphin_osd_enabled") var.value = "disabled";
             if (key == "dolphin_renderer") var.value = "Hardware";
             if (key == "dolphin_efb_scale") var.value = "1";
             if (key == "dolphin_wiimote_default_device") var.value = controllerOption(s.profile.controller);
@@ -357,6 +358,14 @@ struct Session {
         detach();
         if (!next) return true;
         window = next;
+        // The core renders at 1x. Bound only the final blit to the TextureView,
+        // preserving its aspect ratio and keeping the separate Android UI at native size.
+        const int w = ANativeWindow_getWidth(window), h = ANativeWindow_getHeight(window);
+        if (w > h && h > 720) {
+            const int targetWidth = (w * 720 / h + 1) & ~1;
+            // A backend rejecting the hint simply keeps the default geometry.
+            ANativeWindow_setBuffersGeometry(window, targetWidth, 720, 0);
+        }
         output = eglCreateWindowSurface(display, config, window, nullptr);
         if (output != EGL_NO_SURFACE && current(output)) {
             eglSwapInterval(display, 0);
