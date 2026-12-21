@@ -95,27 +95,43 @@ Aqui, $ndk indica o diretório toolchains/llvm/prebuilt/windows-x86_64/bin do ND
 SHA-256 esperado do adaptador após esse passo
 `71fafa774763a768934cb24c8b15085852ec31a5c2de135b27c3f677a117ca43`.
 
-## Preparação gráfica de Super Mario Galaxy 2 no Android
+## Preparação de efeitos do Wii no Android
 
-A variante para o disco europeu `SB4P01` com GPU Xclipse 530 antecipa o primeiro
-desenho dos efeitos em cache logo após a inicialização do OpenGL. O alvo de
-desenho é uma superfície temporária de 4 × 4. O núcleo só usa programas prontos
-e interrompe o preparo antes do próximo desenho quando alcança três segundos
-ou 160 estados. A primeira visita a uma cena ainda pode exigir compilação.
+Na GPU Xclipse 530, o primeiro desenho de um efeito pode causar uma pausa
+mesmo quando o OpenGL já restaurou o programa do cache. O Dolphin antecipa
+esse trabalho na abertura usando uma superfície temporária de 4 × 4.
+Só usa programas prontos e confere os limites antes de cada desenho. O tempo
+de um desenho já iniciado pode ultrapassar o prazo. A primeira visita a uma
+cena ainda pode exigir compilação.
+
+| Discos | Desenhos | Prazo |
+| --- | ---: | ---: |
+| `SB4P01` (Galaxy 2) | 160 | 3 s |
+| `RMGP01`, `SF8P01`, `RMCP01`, `R3SP52`, `RPBP01`, `SNCP8P`, `RSBP01`, `R3RP8P`, `SOJP41`, `RSFP99` | 96 | 1,5 s |
+
+Outros discos e GPUs continuam com o fluxo original. Os perfis do adaptador
+permanecem independentes dessa seleção. O teste abaixo extrai a função do
+patch e usa uma GPU simulada para conferir a seleção, o orçamento de desenhos,
+as falhas de alocação e os programas pendentes. Requer Python 3 e C++20.
+
+~~~powershell
+python -B scripts/check-wii-warmup.py clang++
+~~~
 
 A partir deste commit com o submódulo limpo em `66244e60`, use o NDK e as
 ferramentas indicadas acima. Aplique os dois patches uma vez.
 
 ~~~powershell
-git -C dolphin apply --check ../patches/spider-man-web-zip.patch ../patches/galaxy2-xclipse.patch
-git -C dolphin apply ../patches/spider-man-web-zip.patch ../patches/galaxy2-xclipse.patch
+git -C dolphin apply --check ../patches/spider-man-web-zip.patch ../patches/wii-xclipse.patch
+git -C dolphin apply ../patches/spider-man-web-zip.patch ../patches/wii-xclipse.patch
 ./scripts/build-dolphin-android.ps1 -Ndk /caminho/para/ndk/29.0.14206865
 ~~~
 
 O SHA-256 do núcleo ARM64 qualificado após a remoção de símbolos é
-`ddf574349273e6bdd6aa7963914de2e4895d8d34e975131b77cc65483e8352cd`.
+`a2cf597c002a2f0e1b973c7f5d1f882121ff3f72ffde1a1089797f45237fdd61`.
 O adaptador e os arquivos Sys continuam os da versão 0.3.75. Para empacotar,
 use a receita do adaptador e substitua o núcleo do Buildbot pela saída de
-`build-dolphin-android.ps1`. A verificação de regressões compara a primeira
-passagem sem cache com a reabertura da mesma cena usando os mesmos movimentos.
+`build-dolphin-android.ps1`. Para comparar duas versões no aparelho, preencha
+o cache antes de medir, repita os mesmos movimentos e inverta a ordem dos testes.
+Meça separadamente a primeira abertura, a reabertura e os intervalos entre quadros.
 Confira também restauração de estado, áudio e o perfil de movimento de cada disco.
