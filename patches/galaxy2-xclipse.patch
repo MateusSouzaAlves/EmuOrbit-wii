@@ -1,0 +1,87 @@
+diff --git a/Source/Core/VideoCommon/ShaderCache.cpp b/Source/Core/VideoCommon/ShaderCache.cpp
+--- a/Source/Core/VideoCommon/ShaderCache.cpp
++++ b/Source/Core/VideoCommon/ShaderCache.cpp
+@@ -3,6 +3,9 @@
+ 
+ #include "VideoCommon/ShaderCache.h"
+ 
++#include <algorithm>
++#include <array>
++#include <chrono>
+ #include <utility>
+ 
+ #include <fmt/format.h>
+@@ -54,6 +57,61 @@
+   return true;
+ }
+ 
++#if defined(__ANDROID__) && defined(__LIBRETRO__)
++// Xclipse can defer graphics pipeline compilation until the first indexed draw,
++// even when GL has restored the program binary. Use degenerate triangles in
++// a throwaway target so already-known pipelines are ready before gameplay.
++static void WarmGalaxy2Pipelines(const auto& pipelines)
++{
++  if (pipelines.empty() || SConfig::GetInstance().GetGameID() != "SB4P01" ||
++      g_backend_info.AdapterName.find("Xclipse 530") == std::string::npos)
++    return;
++
++  auto color = g_gfx->CreateTexture(FramebufferManager::GetEFBColorTextureConfig(4, 4),
++                                    "Pipeline warmup color");
++  auto depth = g_gfx->CreateTexture(FramebufferManager::GetEFBDepthTextureConfig(4, 4),
++                                    "Pipeline warmup depth");
++  if (!color || !depth)
++    return;
++
++  auto target = g_gfx->CreateFramebuffer(color.get(), depth.get());
++  if (!target)
++    return;
++
++  constexpr u32 max_stride = 256;
++  constexpr std::array<u8, 3 * max_stride> vertices{};
++  constexpr u16 indices[] = {0, 1, 2};
++  static constexpr size_t uniform_size = std::max(
++      {sizeof(VertexShaderConstants), sizeof(PixelShaderConstants), sizeof(GeometryShaderConstants)});
++  static constexpr std::array<u8, uniform_size> uniforms{};
++  // Bound startup work as the cache grows. Never wait for pending compiles.
++  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
++  size_t remaining = 160;
++  g_gfx->BeginUtilityDrawing();
++  g_vertex_manager->UploadUtilityUniforms(uniforms.data(), uniforms.size());
++  g_gfx->SetFramebuffer(target.get());
++  g_gfx->SetViewportAndScissor({0, 0, 4, 4});
++  for (const auto& [uid, entry] : pipelines)
++  {
++    if (remaining == 0 || std::chrono::steady_clock::now() >= deadline)
++      break;
++    if (entry.second || !entry.first || !uid.vertex_format)
++      continue;
++    const auto stride = uid.vertex_format->GetVertexStride();
++    if (!stride || stride > max_stride)
++      continue;
++
++    u32 vertex, index;
++    g_gfx->SetPipeline(entry.first.get());
++    g_vertex_manager->UploadUtilityVertices(vertices.data(), stride, 3, indices, 3, &vertex, &index);
++    g_gfx->DrawIndexed(index, 3, vertex);
++    --remaining;
++  }
++  g_gfx->SetPipeline(nullptr);
++  g_gfx->EndUtilityDrawing();
++}
++#endif
++
+ void ShaderCache::InitializeShaderCache()
+ {
+   m_async_shader_compiler->ResizeWorkerThreads(g_ActiveConfig.GetShaderPrecompilerThreads());
+@@ -73,6 +131,11 @@
+   CompileMissingPipelines();
+   if (g_ActiveConfig.bWaitForShadersBeforeStarting)
+     WaitForAsyncCompiler();
++
++#if defined(__ANDROID__) && defined(__LIBRETRO__)
++  if (m_api_type == APIType::OpenGL && g_ActiveConfig.bShaderCache)
++    WarmGalaxy2Pipelines(m_gx_pipeline_cache);
++#endif
+ 
+   // Switch to the runtime shader compiler thread configuration.
+   m_async_shader_compiler->ResizeWorkerThreads(g_ActiveConfig.GetShaderCompilerThreads());
