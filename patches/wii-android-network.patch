@@ -1,0 +1,29 @@
+diff --git a/Source/Core/Core/IOS/Network/IP/Top.cpp b/Source/Core/Core/IOS/Network/IP/Top.cpp
+--- a/Source/Core/Core/IOS/Network/IP/Top.cpp
++++ b/Source/Core/Core/IOS/Network/IP/Top.cpp
+@@ -54,5 +54,5 @@
+ #endif
+
+-#ifdef __ANDROID__
++#if defined(__ANDROID__) && !defined(__LIBRETRO__)
+ #include "jni/AndroidCommon/AndroidCommon.h"
+ #endif
+@@ -209,4 +209,12 @@
+ };
+
++#if defined(__ANDROID__) && defined(__LIBRETRO__)
++static std::optional<DefaultInterface> GetSystemDefaultInterface()
++{
++  // Libretro hosts do not initialize Dolphin Android's Java network bridge.
++  // Use the same IOS fallback for the host ID, address table and routing table.
++  return std::nullopt;
++}
++#else
+ static std::vector<InterfaceRouting> GetSystemInterfaceRouting()
+ {
+@@ -490,4 +498,5 @@
+   return std::nullopt;
+ }
++#endif
+
+ static DefaultInterface GetSystemDefaultInterfaceOrFallback()

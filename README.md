@@ -135,3 +135,44 @@ use a receita do adaptador e substitua o núcleo do Buildbot pela saída de
 o cache antes de medir, repita os mesmos movimentos e inverta a ordem dos testes.
 Meça separadamente a primeira abertura, a reabertura e os intervalos entre quadros.
 Confira também restauração de estado, áudio e o perfil de movimento de cada disco.
+
+## Consulta de rede do Wii no Android Libretro
+
+Para a variante seguinte à 0.3.77, use esta revisão do repositório e o
+submódulo limpo em `66244e60`. O adaptador carrega a biblioteca pela API
+Libretro. A ponte Java do aplicativo Android independente do Dolphin fica
+sem inicialização nesse processo. O [patch de rede](patches/wii-android-network.patch)
+usa a interface de reserva do próprio Dolphin nas consultas de endereço e
+rota do IOS. A seleção é restrita a Android com Libretro. Os demais alvos
+continuam consultando a interface do sistema como antes.
+
+~~~powershell
+$patches = @('../patches/spider-man-web-zip.patch', '../patches/wii-xclipse.patch', '../patches/wii-android-network.patch')
+git -C dolphin apply --check @patches
+git -C dolphin apply @patches
+./scripts/build-dolphin-android.ps1 -Ndk /caminho/para/ndk/29.0.14206865
+~~~
+
+Na receita de empacotamento, use o adaptador e os dados Sys da 0.3.75 e
+substitua o núcleo pelo ELF gerado acima. O SHA-256 do núcleo ARM64 testado
+após a remoção dos símbolos é
+`d44f13858f486af737d003cc1ddc99488edd7dd895cbe93da3e9cf0a46e307c6`.
+
+O [diagnóstico](scripts/check-wii-network.py) gera um programa de Wii
+independente de jogos. Em um frontend de teste, abra o DOL e execute
+`retro_run` até a palavra em MEM1 no deslocamento `0x100200` valer
+`0x57494901` em big-endian. Interrompa o teste se não concluir em 240
+quadros. Salve os primeiros `0x100300` bytes retornados por
+`retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM)` em `mem1.bin`. Use apenas
+a sessão do diagnóstico para essa captura.
+
+~~~powershell
+python -B scripts/check-wii-network.py --dol network.dol
+# Execute network.dol e capture a MEM1 como descrito acima.
+python -B scripts/check-wii-network.py --mem1 mem1.bin
+~~~
+
+O programa abre `/dev/net/ip/top`, consulta `IOCTL_SO_GETHOSTID` e as
+opções `0x4003` e `0x4006`, depois fecha o dispositivo. O verificador
+confere os retornos, o endereço `10.0.1.30/24`, o broadcast `10.0.1.255`
+e a rota via `10.0.1.1`. O teste funciona sem permissão de internet.
