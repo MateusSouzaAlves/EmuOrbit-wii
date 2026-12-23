@@ -51,9 +51,12 @@ DiscProfile profileForDisc(const std::string& content) {
 
     // Use the disc ID because staged imports may be renamed.
     const auto id = bytes.substr(offset, 6);
-    if (id == "SF8P01" || id == "SF8E01" || id == "SF8J01") return {SidewaysWiiRemote, false};
-    // Battle Revolution (Europe): reduce CPU work during battle to keep the audio fed.
-    if (id == "RPBP01") return {UprightWiiRemote, false, "0.80"};
+    // Parallel CPU/GPU is opt-in per tested edition, independent of controller type.
+    if (id == "SF8P01") return {SidewaysWiiRemote, true};
+    if (id == "SF8E01" || id == "SF8J01") return {SidewaysWiiRemote, false};
+    if (id == "SOJP41") return {ClassicController, true};
+    // Battle Revolution (Europe) still needs the reduced guest clock during battle.
+    if (id == "RPBP01") return {UprightWiiRemote, true, "0.80"};
     if (id == "SEMP4Q") return {WiiRemoteWithNunchuk, false};
     if (id == "R3SP52") return {WiiRemoteWithNunchuk, false, nullptr, true};
     // Galaxy 1 and 2 (Europe): parallel CPU/GPU with the Wii pointer at stock guest speed.

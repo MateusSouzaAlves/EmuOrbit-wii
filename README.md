@@ -176,3 +176,32 @@ O programa abre `/dev/net/ip/top`, consulta `IOCTL_SO_GETHOSTID` e as
 opções `0x4003` e `0x4006`, depois fecha o dispositivo. O verificador
 confere os retornos, o endereço `10.0.1.30/24`, o broadcast `10.0.1.255`
 e a rota via `10.0.1.1`. O teste funciona sem permissão de internet.
+
+## Perfis do adaptador para a revisão do teste interno 85
+
+O primeiro AAB local de teste 85 corresponde à [revisão anterior](https://github.com/MateusSouzaAlves/EmuOrbit-wii/tree/e0483834f217514ac300adefefde1f5df4459a63).
+Nesta revisão, o adaptador habilita CPU e GPU em paralelo para os discos
+europeus RPBP01, SF8P01 e SOJP41. Pokémon mantém o controle vertical e o
+clock emulado em 80%, Donkey Kong mantém o controle de lado e Rayman
+mantém o controle clássico. Os dois Galaxy conservam seus perfis.
+O núcleo, os dados Sys e o formato dos estados permanecem os mesmos.
+
+Para gerar somente a ponte, abra o PowerShell 7 na raiz desta revisão com
+o submódulo dolphin inicializado e ANDROID_SDK_ROOT definido. Use o NDK
+29.0.14206865 para Windows e o cabeçalho do submódulo fixado.
+
+~~~powershell
+$bin = "$env:ANDROID_SDK_ROOT/ndk/29.0.14206865/toolchains/llvm/prebuilt/windows-x86_64/bin"
+$out = "./build/adapter/libemuorbit_wii_session.so"
+New-Item -ItemType Directory -Force ./build/adapter | Out-Null
+& "$bin/clang++.exe" --target=aarch64-linux-android26 -std=c++17 -O2 -fPIC -shared -static-libstdc++ '-Wl,-z,max-page-size=16384' -Wall -Wextra -Idolphin/Externals/libretro-common/include ./adapter/dolphin_session.cpp -o $out -lEGL -lGLESv3 -llog -landroid -ldl
+if ($LASTEXITCODE) { throw "Falha ao compilar" }
+& "$bin/llvm-strip.exe" --strip-unneeded $out
+if ($LASTEXITCODE) { throw "Falha ao remover símbolos" }
+Get-FileHash -Algorithm SHA256 $out
+~~~
+
+O SHA-256 esperado é
+`8fd32cff206d2da32c5430add20d3de8ef40a01ede76e41e383b5a08c8d158d8`.
+Para recompilar o Dolphin, aplique os três patches descritos na seção
+de consulta de rede. A montagem dos dados Sys continua a do piloto.
