@@ -205,3 +205,36 @@ O SHA-256 esperado é
 `8fd32cff206d2da32c5430add20d3de8ef40a01ede76e41e383b5a08c8d158d8`.
 Para recompilar o Dolphin, aplique os três patches descritos na seção
 de consulta de rede. A montagem dos dados Sys continua a do piloto.
+
+## Leitura gráfica do Wii na versão 0.3.79 (86)
+
+Nesta revisão, parta do submódulo limpo em
+`66244e60306b33616efd2026ed7f4a8ca9704d46`. Use o adaptador da revisão
+85 descrito acima. Aplique o conjunto completo uma única vez e compile
+com a mesma receita ARM64 e o NDK 29.
+
+~~~powershell
+$patches = @('../patches/spider-man-web-zip.patch', '../patches/wii-xclipse.patch', '../patches/wii-android-network.patch', '../patches/wii-xclipse-readback.patch')
+git -C dolphin apply --check @patches
+if ($LASTEXITCODE) { throw "Verifique a revisão e a árvore do Dolphin" }
+git -C dolphin apply @patches
+if ($LASTEXITCODE) { throw "Falha ao aplicar os patches" }
+./scripts/build-dolphin-android.ps1 -Ndk /caminho/para/ndk/29.0.14206865
+~~~
+
+Em OpenGL ES com ANGLE na Xclipse 530, o driver rejeitou a leitura de
+pixels em buffers mapeados permanentemente. O patch usa o mapeamento
+sob demanda do Dolphin para leituras de cor e profundidade. Preserva o
+envio de texturas à GPU e as demais combinações de plataforma e driver.
+O teste de seleção usa o arquivo real do submódulo e renderizadores
+simulados. Execute na raiz com Python 3, Git e um compilador C++20.
+
+~~~powershell
+python -B scripts/check-wii-readback.py clang++
+python -B scripts/check-wii-warmup.py clang++
+~~~
+
+O núcleo ARM64 testado no aparelho teve SHA-256
+`9be850ef632ec8711218c8b368ce22b950bcd0dbdf54255a5e462601119b722b`.
+O build de validação recompilou OGLTexture.cpp e refez a ligação com
+ThinLTO. Uma compilação limpa pode gerar outro hash.

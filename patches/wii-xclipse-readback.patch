@@ -1,0 +1,77 @@
+--- a/Source/Core/VideoBackends/OGL/OGLTexture.cpp
++++ b/Source/Core/VideoBackends/OGL/OGLTexture.cpp
+@@ -111,8 +111,18 @@
+   }
+ }
+ 
+-bool UsePersistentStagingBuffers()
+-{
++bool UsePersistentStagingBuffers([[maybe_unused]] StagingTextureType type)
++{
++#if defined(__ANDROID__) && defined(__LIBRETRO__)
++  // ANGLE on Xclipse 530 rejects glReadPixels into a persistently mapped pack buffer.
++  // Use Dolphin's map-on-demand path for GPU reads, including EFB peeks and states.
++  if (type != StagingTextureType::Upload && g_ogl_config.bIsES &&
++      g_backend_info.AdapterName.starts_with("ANGLE ((Samsung Xclipse 530)"))
++  {
++    return false;
++  }
++#endif
++
+   // We require ARB_buffer_storage to create the persistent mapped buffer,
+   // ARB_shader_image_load_store for glMemoryBarrier, and ARB_sync to ensure
+   // the GPU has finished the copy before reading the buffer from the CPU.
+@@ -441,7 +451,7 @@
+ 
+   // Prefer using buffer_storage where possible. This allows us to skip the map/unmap steps.
+   char* buffer_ptr;
+-  if (UsePersistentStagingBuffers())
++  if (UsePersistentStagingBuffers(type))
+   {
+     GLenum buffer_flags;
+     GLenum map_flags;
+@@ -491,7 +501,7 @@
+          dst_rect.top >= 0 && static_cast<u32>(dst_rect.bottom) <= m_config.height);
+ 
+   // Unmap the buffer before writing when not using persistent mappings.
+-  if (!UsePersistentStagingBuffers())
++  if (!UsePersistentStagingBuffers(m_type))
+     OGLStagingTexture::Unmap();
+ 
+   // Copy from the texture object to the staging buffer.
+@@ -536,7 +546,7 @@
+   glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+ 
+   // If we support buffer storage, create a fence for synchronization.
+-  if (UsePersistentStagingBuffers())
++  if (UsePersistentStagingBuffers(m_type))
+   {
+     if (m_fence != nullptr)
+       glDeleteSync(m_fence);
+@@ -569,7 +579,7 @@
+   glBindBuffer(GL_PIXEL_UNPACK_BUFFER, m_buffer_name);
+   glPixelStorei(GL_UNPACK_ROW_LENGTH, m_config.width);
+ 
+-  if (!UsePersistentStagingBuffers())
++  if (!UsePersistentStagingBuffers(m_type))
+   {
+     // Unmap the buffer before writing when not using persistent mappings.
+     if (m_map_pointer)
+@@ -597,7 +607,7 @@
+   glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+ 
+   // If we support buffer storage, create a fence for synchronization.
+-  if (UsePersistentStagingBuffers())
++  if (UsePersistentStagingBuffers(m_type))
+   {
+     if (m_fence != nullptr)
+       glDeleteSync(m_fence);
+@@ -647,7 +657,7 @@
+ void OGLStagingTexture::Unmap()
+ {
+   // No-op with persistent mapped buffers.
+-  if (!m_map_pointer || UsePersistentStagingBuffers())
++  if (!m_map_pointer || UsePersistentStagingBuffers(m_type))
+     return;
+ 
+   glBindBuffer(m_target, m_buffer_name);
